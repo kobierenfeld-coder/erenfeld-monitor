@@ -211,13 +211,17 @@ jobs:
             exit 0
           fi
           api="https://graph.facebook.com/v25.0/$WA_PHONE_NUMBER_ID/messages"
-          free=$(curl -s -m 25 -X POST "$api" -H "Authorization: Bearer $WA_TOKEN" -H "Content-Type: application/json" \
-            -d "$(jq -n --arg to "$OWNER_WA" --arg b "$text" '{messaging_product:"whatsapp",to:$to,type:"text",text:{body:$b}}')")
-          echo "free text: $(echo "$free" | head -c 400)"
-          if echo "$free" | grep -q '"messages"'; then echo "נשלח בטקסט חופשי"; exit 0; fi
-          tpl=$(curl -s -m 25 -X POST "$api" -H "Authorization: Bearer $WA_TOKEN" -H "Content-Type: application/json" \
-            -d "$(jq -n --arg to "$OWNER_WA" --arg a "האתר לא באוויר:$down" --arg u "$run_url" \
-              '{messaging_product:"whatsapp",to:$to,type:"template",template:{name:"owner_event_v1",language:{code:"he"},components:[{type:"body",parameters:[{type:"text",text:$a},{type:"text",text:$u}]}]}}')")
-          echo "template: $(echo "$tpl" | head -c 400)"
-          if echo "$tpl" | grep -q '"messages"'; then echo "נשלח בתבנית owner_event_v1"; exit 0; fi
-          echo "::warning title=הוואטסאפ לא יצא::גם טקסט חופשי וגם התבנית נדחו. ההתראה יוצאת במייל של גיטהאב."
+          # 31.10.2026: טקסט חופשי בוטל. כשחלון 24 השעות של קובי סגור, Meta מחזירה מזהה הודעה ואז לא מוסרת אותה
+          # (נמדד: ריצה 41243754305 ניסיון 2 החזירה wamid וההודעה לא הגיעה). לכן רק תבניות מאושרות, שנמסרות תמיד.
+          # קודם owner_event_v1 (כשתאושר), ואחריה report_status_update שכבר מאושרת.
+          send_tpl() {
+            curl -s -m 25 -X POST "$api" -H "Authorization: Bearer $WA_TOKEN" -H "Content-Type: application/json" -d "$1"
+          }
+          when=$(TZ=Asia/Jerusalem date '+%d.%m %H:%M')
+          t1=$(send_tpl "$(jq -n --arg to "$OWNER_WA" --arg a "האתר לא באוויר:$down" --arg u "$run_url"             '{messaging_product:"whatsapp",to:$to,type:"template",template:{name:"owner_event_v1",language:{code:"he"},components:[{type:"body",parameters:[{type:"text",text:$a},{type:"text",text:$u}]}]}}')")
+          echo "owner_event_v1: $(echo "$t1" | head -c 300)"
+          if echo "$t1" | grep -q '"messages"'; then echo "נשלח בתבנית owner_event_v1"; exit 0; fi
+          t2=$(send_tpl "$(jq -n --arg to "$OWNER_WA" --arg w "$when" --arg d "האתר לא באוויר:$down. פרטים: $run_url"             '{messaging_product:"whatsapp",to:$to,type:"template",template:{name:"report_status_update",language:{code:"he"},components:[{type:"body",parameters:[{type:"text",text:"קובי"},{type:"text",text:"בקרת האתרים"},{type:"text",text:$w},{type:"text",text:$d}]}]}}')")
+          echo "report_status_update: $(echo "$t2" | head -c 300)"
+          if echo "$t2" | grep -q '"messages"'; then echo "נשלח בתבנית report_status_update"; exit 0; fi
+          echo "::warning title=הוואטסאפ לא יצא::שתי התבניות נדחו. ההתראה יוצאת במייל של גיטהאב."
