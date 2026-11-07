@@ -171,6 +171,27 @@ jobs:
             [ "$code" = "200" ] || { echo "::error title=אינשולנד לא עונה::$p http=$code"; exit 1; }
           done
 
+  gmail-link:
+    # החיבור של ה-CRM לג'ימייל של קובי (קובי 07.11.2026). ב-04.11 הוחלף מפתח חשבון השירות בגוגל, והסוד
+    # GOOGLE_SA_KEY_JSON באתר נשאר עם המפתח שנמחק: "שלח ישירות" נכשל, והטיוטה ללקוח נפתחה בלי העיצוב ובלי
+    # התמונה. אף אחד לא ידע עד שקובי ניסה לשלוח. נבדק פעם בשעה (הריצה הראשונה בכל שעה), מחוץ להתראת
+    # הוואטסאפ של "אתר לא באוויר" - הכשל כאן הוא מייל של גיטהאב. התיקון: לעדכן את הסוד ב-Lovable > Secrets ולפרסם.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: חיבור ה-CRM לג'ימייל
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%M)" -ge 10 ]; then echo "not this run"; exit 0; fi
+          for i in 1 2; do
+            body=$(curl -s -m 25 -w '\n%{http_code}' "https://erenfeld-ins.co.il/api/public/gmail-health?r=$RANDOM") || body=$'\n000'
+            code=$(echo "$body" | tail -1); json=$(echo "$body" | head -n -1)
+            echo "try $i: http=$code $json"
+            if [ "$code" = "200" ] && echo "$json" | grep -q '"status":"ok"'; then echo "OK"; exit 0; fi
+            sleep 20
+          done
+          echo "::error title=החיבור של ה-CRM לג'ימייל נכשל::$json. מיילי הדו\"חות ללקוחות לא יוצאים. לעדכן את GOOGLE_SA_KEY_JSON ב-Lovable > Settings > Secrets מהמפתח הפעיל של claude-gsc-reader, ולפרסם."
+          exit 1
+
   # (ב) התראת וואטסאפ לקובי כשאתר לא באוויר (הכרעת קובי 30.10.2026: וואטסאפ לשלושה מקרים, וזה אחד מהם).
   # נשלח מכאן ולא מהאתר, כי אתר שנפל לא יכול להתריע על עצמו. סדר הערוצים כמו ב-owner-events.server.ts:
   # 1. טקסט חופשי (עובד רק אם חלון 24 השעות של קובי מול המספר העסקי פתוח),
