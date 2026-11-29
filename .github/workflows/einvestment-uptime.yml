@@ -1,0 +1,49 @@
+# Moved here from the private repository on 29.11.2026 (Kobi: cut the GitHub minutes).
+# A public repository runs Actions for free; the private one ran out of minutes on 27.11.
+# The fail-open probe check stayed in the private repository (once a day).
+# Uptime watch for e-investment.co.il - runs on GitHub, independent of the
+# site, of Lovable and of anyone's computer.
+#
+# Why: on 02.10.2026 the site answered 500 for a quarter of an hour (02:42-
+# 02:59) and nothing outside the session noticed. A failed run here makes
+# GitHub email the repository owner.
+#
+# A page counts as down only after three failed tries 20 s apart, so a
+# single slow response does not page anyone. The second step sends the
+# fail-open probe header (see src/server.ts): it must still get a 200.
+name: uptime e-investment.co.il
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pages answer 200 with real content
+        shell: bash
+        run: |
+          fail=0
+          check() { # path marker [probe]
+            for i in 1 2 3; do
+              hdr=()
+              # Seconds per try on every line: the 30.10.2026 05:30 outage (home page
+              # only, 76 s) left no timing behind, so a slow page could not be told from
+              # a dead one. --max-time keeps one hung try from eating the job.
+              body=$(curl -s --max-time 30 -A "Mozilla/5.0 (uptime-watch)" "${hdr[@]}" -w '\n%{time_total}\n%{http_code}' "https://e-investment.co.il$1?u=$RANDOM")
+              code=$(tail -n1 <<<"$body")
+              secs=$(tail -n2 <<<"$body" | head -n1)
+              if [ "$code" = 200 ] && grep -q "$2" <<<"$body"; then echo "OK   $code ${secs}s $1 $3"; return 0; fi
+              echo "TRY$i $code ${secs}s $1 $3"
+              sleep 20
+            done
+            echo "DOWN $code $1 $3"; fail=1
+          }
+          check / "ארנפלד השקעות"
+          check /articles "מאמרים"
+          check /contact "צור קשר"
+          check "/%D7%9E%D7%93%D7%93-sp-500" "S&amp;P 500"
+          check /sitemap.xml "<urlset"
+          exit $fail
